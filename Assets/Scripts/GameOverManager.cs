@@ -17,7 +17,7 @@ public class GameOverManager : MonoBehaviour
 
     // Вызываем, когда игрок умирает
     public void ShowGameOver()
-    {
+    {   
         // Запоминаем текущее количество монет (если нужно показать)
         if (GameManager.Instance != null)
             coinsAtDeath = GameManager.Instance.GetTotalCoins(); // предположим, есть такой метод

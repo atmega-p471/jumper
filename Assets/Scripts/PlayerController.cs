@@ -1,82 +1,122 @@
-using UnityEngine;
+п»їusing UnityEngine;
 
 public class PlayerController : MonoBehaviour
 {
-    public float moveSpeed = 5f;      // скорость движения влево/вправо
-    public float jumpForce = 8f;      // сила прыжка
+    [Header("Movement")]
+    public float moveSpeed = 5f;
+    public float jumpForce = 8f;
+
     private Rigidbody2D rb;
     private bool isGrounded = false;
+    private bool collisionEnabled = true;
+    private float collisionDisableTimer = 0f;
+
+    private int playerLayer;
+    private int platformLayer;
+
+    [Header("Spawner")]
     public PlatformSpawner spawner;
+
+    [Header("Shooting")]
     public GameObject bulletPrefab;
     public Transform firePoint;
-    public GameOverManager gameOverManager; // перетащить в инспекторе
+
+    [Header("Game Over")]
+    public GameOverManager gameOverManager;
 
     void Start()
     {
         rb = GetComponent<Rigidbody2D>();
-    }
 
-    void Shoot()
-    {
-        Instantiate(bulletPrefab, firePoint.position, Quaternion.identity);
-    }
+        // РџРѕР»СѓС‡Р°РµРј РёРЅРґРµРєСЃС‹ СЃР»РѕС‘РІ
+        playerLayer = gameObject.layer;
+        platformLayer = LayerMask.NameToLayer("Platform");
 
-    void Die()
-    {
-        if (gameOverManager != null)
-            gameOverManager.ShowGameOver();
-
-        // Можно отключить управление, чтобы игрок не двигался
-        this.enabled = false; // отключаем этот скрипт
+        // РџСЂРѕРІРµСЂСЏРµРј, С‡С‚Рѕ СЃР»РѕРё СЃСѓС‰РµСЃС‚РІСѓСЋС‚
+        if (platformLayer == -1)
+            Debug.LogError("РЎР»РѕР№ 'Platform' РЅРµ РЅР°Р№РґРµРЅ! РЎРѕР·РґР°Р№С‚Рµ РµРіРѕ РІ Project Settings в†’ Tags and Layers.");
     }
 
     void Update()
     {
-        // Движение по горизонтали
+        // Р”РІРёР¶РµРЅРёРµ
         float move = Input.GetAxis("Horizontal");
         rb.velocity = new Vector2(move * moveSpeed, rb.velocity.y);
 
-        // Прыжок, только если стоим на платформе
-        if (Input.GetKeyDown(KeyCode.Space) && isGrounded)
-        {
-            rb.velocity = new Vector2(rb.velocity.x, jumpForce);
-            isGrounded = false; // сразу сбрасываем, чтобы не прыгать в воздухе
-        }
-
-        if (spawner != null)
-            spawner.CheckAndSpawn(transform.position.y);
-
-        if (Input.GetButtonDown("Fire1")) // левый Ctrl или левая кнопка мыши
-        {
+        // РЎС‚СЂРµР»СЊР±Р°
+        if (Input.GetButtonDown("Fire1"))
             Shoot();
-        }
 
+        // Game Over
         if (transform.position.y < Camera.main.transform.position.y - 5f)
-        {
-            // Игрок упал ниже экрана
             Die();
+
+        // РЈРїСЂР°РІР»РµРЅРёРµ РєРѕР»Р»РёР·РёРµР№ СЃ РїР»Р°С‚С„РѕСЂРјР°РјРё
+        if (platformLayer != -1)
+        {
+            if (rb.velocity.y > 0) // РґРІРёР¶РµРјСЃСЏ РІРІРµСЂС…
+            {
+                if (collisionEnabled)
+                {
+                    Physics2D.IgnoreLayerCollision(playerLayer, platformLayer, true);
+                    collisionEnabled = false;
+                    collisionDisableTimer = 0f;
+                }
+            }
+            else // РїР°РґР°РµРј РёР»Рё СЃС‚РѕРёРј
+            {
+                if (!collisionEnabled)
+                {
+                    collisionDisableTimer += Time.deltaTime;
+                    if (collisionDisableTimer > 0.1f)
+                    {
+                        Physics2D.IgnoreLayerCollision(playerLayer, platformLayer, false);
+                        collisionEnabled = true;
+                    }
+                }
+            }
         }
     }
 
-    // При касании платформы
+    void FixedUpdate()
+    {
+        if (isGrounded)
+        {
+            rb.velocity = new Vector2(rb.velocity.x, jumpForce);
+            isGrounded = false;
+        }
+    }   
+
     void OnCollisionEnter2D(Collision2D collision)
     {
+        Debug.Log($"Collision with platform. Velocity Y: {rb.velocity.y}");
         if (collision.gameObject.CompareTag("Platform"))
         {
-            // Проверяем, что персонаж сверху платформы
-            if (rb.velocity.y <= 0)
+            // Р•СЃР»Рё РёРіСЂРѕРє РґРІРёР¶РµС‚СЃСЏ РІРІРµСЂС… (СЃРєРѕСЂРѕСЃС‚СЊ > 0), РїСЂРѕСЃС‚Рѕ РёРіРЅРѕСЂРёСЂСѓРµРј СЃС‚РѕР»РєРЅРѕРІРµРЅРёРµ
+            if (rb.velocity.y > 0)
+                return;
+
+            // Р•СЃР»Рё СЃРєРѕСЂРѕСЃС‚СЊ <= 0, Р·РЅР°С‡РёС‚, РїР°РґР°РµС‚ РёР»Рё СЃС‚РѕРёС‚ вЂ“ РѕР±СЂР°Р±Р°С‚С‹РІР°РµРј РїСЂРёР·РµРјР»РµРЅРёРµ
+            ContactPoint2D contact = collision.GetContact(0);
+            if (contact.normal.y > 0.5f)
             {
                 isGrounded = true;
             }
         }
     }
 
-    // Когда уходим с платформы
-    void OnCollisionExit2D(Collision2D collision)
+    void Shoot()
     {
-        if (collision.gameObject.CompareTag("Platform"))
-        {
-            isGrounded = false;
-        }
+        if (bulletPrefab != null && firePoint != null)
+            Instantiate(bulletPrefab, firePoint.position, Quaternion.identity);
+    }
+
+    void Die()
+    {
+        if (gameOverManager != null)
+            gameOverManager.ShowGameOver();
+        else
+            Debug.LogError("GameOverManager РЅРµ РЅР°Р·РЅР°С‡РµРЅ РІ РёРЅСЃРїРµРєС‚РѕСЂРµ Player!");
+        this.enabled = false;
     }
 }
